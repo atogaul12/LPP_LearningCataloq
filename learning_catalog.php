@@ -1,9 +1,9 @@
 <?php
-
+// learning_catalog_importer.php - Simplified Version
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
 
-
+// DB Config
 $DB_HOST = 'localhost';
 $DB_NAME = 'learning_catalog';
 $DB_USER = 'root';
@@ -16,6 +16,7 @@ try {
   die("Koneksi database gagal: " . $e->getMessage());
 }
 
+// Helper Functions
 function dbFind($pdo, $table, $where, $select = '*')
 {
   $stmt = $pdo->prepare("SELECT $select FROM $table WHERE $where LIMIT 1");
@@ -39,11 +40,12 @@ function validateCodes($pdo, $codes_str, $kategori)
   return ['valid' => empty($errors), 'codes' => $valid, 'errors' => $errors];
 }
 
-
+// Variables
 $page = $_GET['page'] ?? 'upload';
 $messages = $errors = [];
 $inserted = $updated = $error_count = 0;
 
+// Process Upload
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
   $default_tahun = $_POST['tahun'] ?? date('Y');
   $default_id_klien = 1;
@@ -63,11 +65,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
         $header = str_getcsv($rawHeaderLine, $delimiter, '"');
         $header[0] = preg_replace('/^\x{FEFF}/u', '', $header[0]);
 
-
+        // Prepare INSERT/UPDATE statement
         $sql = "INSERT INTO _learning_katalog (id_klien,tahun,id_strategi,kategori_gesture,kategori_key_element,id_sekolah,kode,berkas,nama,metode,durasi_hari,jpl_total,metode1_id,metode1_jpl,metode2_id,metode2_jpl,metode3_id,metode3_jpl,daftar_level_karyawan,catatan_level_peserta,minimal_peserta,deskripsi,silabus,sasaran_pembelajaran,kata_kunci,status,pic,insert_by,rekomendasi_grup) VALUES (:id_klien,:tahun,:id_strategi,:kategori_gesture,:kategori_key_element,:id_sekolah,:kode,:berkas,:nama,:metode,:durasi_hari,:jpl_total,:metode1_id,:metode1_jpl,:metode2_id,:metode2_jpl,:metode3_id,:metode3_jpl,:daftar_level_karyawan,:catatan_level_peserta,:minimal_peserta,:deskripsi,:silabus,:sasaran_pembelajaran,:kata_kunci,:status,:pic,:insert_by,:rekomendasi_grup) ON DUPLICATE KEY UPDATE id_klien=VALUES(id_klien),tahun=VALUES(tahun),id_strategi=VALUES(id_strategi),kategori_gesture=VALUES(kategori_gesture),kategori_key_element=VALUES(kategori_key_element),id_sekolah=VALUES(id_sekolah),nama=VALUES(nama),metode=VALUES(metode),durasi_hari=VALUES(durasi_hari),jpl_total=VALUES(jpl_total),metode1_id=VALUES(metode1_id),metode1_jpl=VALUES(metode1_jpl),metode2_id=VALUES(metode2_id),metode2_jpl=VALUES(metode2_jpl),metode3_id=VALUES(metode3_id),metode3_jpl=VALUES(metode3_jpl),deskripsi=VALUES(deskripsi),silabus=VALUES(silabus),sasaran_pembelajaran=VALUES(sasaran_pembelajaran)";
         $stmt = $pdo->prepare($sql);
 
-
+        // Process rows
         for ($i = $firstLineIdx + 1; $i < count($raw); $i++) {
           $line = trim($raw[$i]);
           if (empty($line)) continue;
@@ -80,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
             continue;
           }
 
+          // Extract by index
           $kode_strategy = trim($row[1] ?? '');
           $gestures = trim($row[2] ?? '');
           $elements = trim($row[3] ?? '');
@@ -88,23 +91,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
           $akademi = trim($row[6] ?? '');
           $sekolah = trim($row[7] ?? '');
           $tujuan = trim($row[9] ?? '');
-          $silabus = trim($row[10] ?? '');
-          $peserta = trim($row[11] ?? '');
-          $durasi = trim($row[12] ?? '');
-          $jenis = trim($row[13] ?? '');
-          $m1 = trim($row[15] ?? '');
-          $j1 = trim($row[16] ?? '');
-          $m2 = trim($row[17] ?? '');
-          $j2 = trim($row[18] ?? '');
-          $m3 = trim($row[19] ?? '');
-          $j3 = trim($row[20] ?? '');
+          $pasca = trim($row[10] ?? '');
+          $silabus = trim($row[11] ?? '');
+          $peserta = trim($row[12] ?? '');
+          $durasi = trim($row[13] ?? '');
+          $jenis = trim($row[14] ?? '');
+          $m1 = trim($row[16] ?? '');
+          $j1 = trim($row[17] ?? '');
+          $m2 = trim($row[18] ?? '');
+          $j2 = trim($row[19] ?? '');
+          $m3 = trim($row[20] ?? '');
+          $j3 = trim($row[21] ?? '');
 
           $rowErrors = [];
 
+          // Validate required fields
           if (empty($kode)) $rowErrors[] = "Kode Pelatihan kosong";
           if (empty($nama)) $rowErrors[] = "Nama Pelatihan kosong";
           if (empty($sekolah)) $rowErrors[] = "Sekolah kosong";
 
+          // Lookup Strategi
           $strategi = $id_strategi = $deskripsi = null;
           if (!empty($kode_strategy)) {
             $strategi = dbFind($pdo, '_learning_wallet_strategi', "kode='$kode_strategy' AND status='active'", 'id,nama_pilar,deskripsi');
@@ -116,11 +122,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
             }
           }
 
+          // Validate Gestures & Elements
           $gesturesResult = validateCodes($pdo, $gestures, 'gesture');
           $elementsResult = validateCodes($pdo, $elements, 'element');
           if (!$gesturesResult['valid']) $rowErrors = array_merge($rowErrors, $gesturesResult['errors']);
           if (!$elementsResult['valid']) $rowErrors = array_merge($rowErrors, $elementsResult['errors']);
 
+          // Lookup Sekolah & Auto-fill Akademi
           $id_sekolah = $id_akademi = null;
           if (!empty($sekolah)) {
             $sekolahData = dbFind($pdo, '_learning_wallet_sekolah', "nama='$sekolah' AND status='active'", 'id,id_akademi');
@@ -128,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
               $id_sekolah = $sekolahData['id'];
               $id_akademi = $sekolahData['id_akademi'];
 
+              // Validate Akademi if provided
               if (!empty($akademi)) {
                 $akademiCheck = dbFind($pdo, '_learning_wallet_akademi', "nama='$akademi' AND status='active'", 'id');
                 if ($akademiCheck && $akademiCheck['id'] != $id_akademi) {
@@ -139,6 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
             }
           }
 
+          // Validate Metode
           $metode1_id = $metode2_id = $metode3_id = 0;
           if (!empty($m1)) {
             $metode1 = dbFind($pdo, '_learning_kategori', "kode='$m1' AND kategori LIKE 'metode_belajar%' AND status='active'", 'id');
@@ -156,6 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
             else $rowErrors[] = "Metode 3 '$m3' tidak ditemukan";
           }
 
+          // Validate duplicate metode
           if (!empty($m1) && !empty($m2) && $m1 === $m2) {
             $rowErrors[] = "Metode Pelatihan 1 dan 2 tidak boleh sama ($m1)";
           }
@@ -172,6 +183,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
             continue;
           }
 
+          // Prepare data
           $jpl_total = (int)($j1 ?: 0) + (int)($j2 ?: 0) + (int)($j3 ?: 0);
           $jenis = !empty($jenis) ? $jenis : 'Online';
           $durasi = !empty($durasi) ? (int)$durasi : 1;
@@ -205,6 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
               ':deskripsi' => $deskripsi ?: '',
               ':silabus' => $silabus ?: '',
               ':sasaran_pembelajaran' => $tujuan ?: '',
+              ':penugasan_pasca_pelatihan' => $pasca ?: '',
               ':kata_kunci' => '',
               ':status' => 'active',
               ':pic' => '-',
@@ -225,7 +238,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
           }
         }
 
-
+        // Summary
         if ($inserted > 0 || $updated > 0) {
           $summary = [];
           if ($inserted > 0) $summary[] = "<strong>$inserted data ditambahkan</strong>";
@@ -242,7 +255,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page === 'upload') {
   }
 }
 
-
+// View Data Page
 $data = $total = [];
 if ($page === 'view') {
   try {
@@ -251,7 +264,7 @@ if ($page === 'view') {
 
     $total = $pdo->query("SELECT COUNT(*) FROM _learning_katalog")->fetchColumn();
 
-    $sql = "SELECT lk.id,lk.kode,lk.nama,lk.tahun,lk.status,lk.metode as metode_pelatihan,lws.nama_pilar as strategy_nama,lws.kode as strategy_kode,lk.kategori_gesture,lk.kategori_key_element,lwa.nama as akademi_nama,lwsk.nama as sekolah_nama,lk.deskripsi,lk.sasaran_pembelajaran,lk.silabus,lk.daftar_level_karyawan,lk.durasi_hari,lk.metode as jenis_pelatihan,lk.jpl_total,m1.nama as metode1_nama,lk.metode1_jpl,m2.nama as metode2_nama,lk.metode2_jpl,m3.nama as metode3_nama,lk.metode3_jpl,0 as harga FROM _learning_katalog lk LEFT JOIN _learning_wallet_strategi lws ON lk.id_strategi=lws.id LEFT JOIN _learning_wallet_sekolah lwsk ON lk.id_sekolah=lwsk.id LEFT JOIN _learning_wallet_akademi lwa ON lwsk.id_akademi=lwa.id LEFT JOIN _learning_kategori m1 ON lk.metode1_id=m1.id LEFT JOIN _learning_kategori m2 ON lk.metode2_id=m2.id LEFT JOIN _learning_kategori m3 ON lk.metode3_id=m3.id ORDER BY lk.id DESC LIMIT $limit OFFSET $offset";
+    $sql = "SELECT lk.id,lk.kode,lk.nama,lk.tahun,lk.status,lk.metode as metode_pelatihan,lws.nama_pilar as strategy_nama,lws.kode as strategy_kode,lk.kategori_gesture,lk.kategori_key_element,lwa.nama as akademi_nama,lwsk.nama as sekolah_nama,lk.deskripsi,lk.sasaran_pembelajaran,lk.penugasan_pasca_pelatihan,lk.silabus,lk.daftar_level_karyawan,lk.durasi_hari,lk.metode as jenis_pelatihan,lk.jpl_total,m1.nama as metode1_nama,lk.metode1_jpl,m2.nama as metode2_nama,lk.metode2_jpl,m3.nama as metode3_nama,lk.metode3_jpl,0 as harga,GROUP_CONCAT(DISTINCT b.nama ORDER BY b.nama SEPARATOR ', ') as bagian_list FROM _learning_katalog lk LEFT JOIN _learning_wallet_strategi lws ON lk.id_strategi=lws.id LEFT JOIN _learning_wallet_sekolah lwsk ON lk.id_sekolah=lwsk.id LEFT JOIN _learning_wallet_akademi lwa ON lwsk.id_akademi=lwa.id LEFT JOIN _learning_kategori m1 ON lk.metode1_id=m1.id LEFT JOIN _learning_kategori m2 ON lk.metode2_id=m2.id LEFT JOIN _learning_kategori m3 ON lk.metode3_id=m3.id LEFT JOIN _pair_learning_katalog_divisi plkd ON lk.id=plkd.id_learning_katalog LEFT JOIN _bagian_divisi bd ON plkd.id_divisi=bd.id LEFT JOIN _bagian b ON bd.id_bagian=b.id GROUP BY lk.id ORDER BY lk.id DESC LIMIT $limit OFFSET $offset";
 
     $data = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
   } catch (PDOException $e) {
@@ -386,25 +399,26 @@ if ($page === 'view') {
               <thead class="thead-light">
                 <tr>
                   <th rowspan="2" style="vertical-align:middle;min-width:50px" class="text-center">No</th>
+                  <th rowspan="2" style="vertical-align:middle;min-width:200px" class="text-center">Bagian</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:200px" class="text-center">Nama Strategy</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:130px" class="text-center">Kode Strategy</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:130px" class="text-center">3 Dominant<br>Gestures</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:130px" class="text-center">3 Key<br>Elements</th>
-                  <th rowspan="2" style="vertical-align:middle;min-width:250px" class="text-center">Judul/Nama<br>Pelatihan</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:130px" class="text-center">Kode<br>Pelatihan</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:180px" class="text-center">Akademi</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:200px" class="text-center">Sekolah</th>
+                  <th rowspan="2" style="vertical-align:middle;min-width:250px" class="text-center">Judul/Nama<br>Pelatihan</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:250px" class="text-center">Deskripsi</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:250px" class="text-center">Tujuan<br>Pembelajaran</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:250px" class="text-center">Silabus</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:150px" class="text-center">Peserta</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:80px" class="text-center">Durasi<br>Hari</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:110px" class="text-center">Jenis Pelatihan<br>(Online/Offline/<br>Blended)</th>
-                  <th rowspan="2" style="vertical-align:middle;min-width:110px" class="text-center">Metode Pelatihan<br>(Online/Offline)</th>
                   <th colspan="2" class="text-center" style="min-width:220px">Metode Pelatihan 1<br>(wajib ada)</th>
                   <th colspan="2" class="text-center" style="min-width:220px">Metode Pelatihan 2<br>(optional)</th>
                   <th colspan="2" class="text-center" style="min-width:220px">Metode Pelatihan 3<br>(optional)</th>
                   <th rowspan="2" style="vertical-align:middle;min-width:130px" class="text-center">Harga<br>Pelatihan</th>
+                  <th rowspan="2" style="vertical-align:middle;min-width:250px" class="text-center">Penugasan<br>Pasca Pelatihan</th>
                 </tr>
                 <tr>
                   <th class="text-center" style="min-width:150px">metode</th>
@@ -438,21 +452,21 @@ if ($page === 'view') {
                   ?>
                     <tr<?= $duplicate_warning ? ' class="table-warning"' : '' ?>>
                       <td class="text-center" style="min-width:50px"><?= $offset + $idx + 1 ?></td>
+                      <td style="min-width:200px"><?= htmlspecialchars($r['bagian_list'] ?? '-') ?></td>
                       <td style="min-width:200px"><?= htmlspecialchars($r['strategy_nama'] ?? '-') ?></td>
                       <td style="min-width:130px"><?= htmlspecialchars($r['strategy_kode'] ?? '-') ?></td>
                       <td style="min-width:130px"><?= htmlspecialchars($r['kategori_gesture'] ?? '-') ?></td>
                       <td style="min-width:130px"><?= htmlspecialchars($r['kategori_key_element'] ?? '-') ?></td>
-                      <td style="min-width:250px"><strong><?= htmlspecialchars($r['nama'] ?? '-') ?></strong></td>
                       <td style="min-width:130px"><strong><?= htmlspecialchars($r['kode'] ?? '-') ?></strong></td>
                       <td style="min-width:180px"><?= htmlspecialchars($r['akademi_nama'] ?? '-') ?></td>
                       <td style="min-width:200px"><?= htmlspecialchars($r['sekolah_nama'] ?? '-') ?></td>
+                      <td style="min-width:250px"><strong><?= htmlspecialchars($r['nama'] ?? '-') ?></strong></td>
                       <td style="min-width:250px" title="<?= htmlspecialchars($r['deskripsi'] ?? '') ?>"><?= htmlspecialchars(substr($r['deskripsi'] ?? '-', 0, 100)) ?><?= strlen($r['deskripsi'] ?? '') > 100 ? '...' : '' ?></td>
                       <td style="min-width:250px" title="<?= htmlspecialchars($r['sasaran_pembelajaran'] ?? '') ?>"><?= htmlspecialchars(substr($r['sasaran_pembelajaran'] ?? '-', 0, 100)) ?><?= strlen($r['sasaran_pembelajaran'] ?? '') > 100 ? '...' : '' ?></td>
                       <td style="min-width:250px" title="<?= htmlspecialchars($r['silabus'] ?? '') ?>"><?= htmlspecialchars(substr($r['silabus'] ?? '-', 0, 100)) ?><?= strlen($r['silabus'] ?? '') > 100 ? '...' : '' ?></td>
                       <td style="min-width:150px"><?= htmlspecialchars($r['daftar_level_karyawan'] ?? '-') ?></td>
                       <td class="text-center" style="min-width:80px"><?= htmlspecialchars($r['durasi_hari'] ?? '-') ?></td>
                       <td class="text-center" style="min-width:110px"><?= htmlspecialchars($r['jenis_pelatihan'] ?? '-') ?></td>
-                      <td class="text-center" style="min-width:110px"><?= htmlspecialchars($r['metode_pelatihan'] ?? '-') ?></td>
                       <td class="text-center" style="min-width:150px"><?= htmlspecialchars($r['metode1_nama'] ?? '-') ?></td>
                       <td class="text-center" style="min-width:70px"><strong><?= htmlspecialchars($r['metode1_jpl'] ?? '0') ?></strong></td>
                       <td class="text-center" style="min-width:150px"><?= htmlspecialchars($r['metode2_nama'] ?? '-') ?></td>
@@ -460,10 +474,11 @@ if ($page === 'view') {
                       <td class="text-center" style="min-width:150px"><?= htmlspecialchars($r['metode3_nama'] ?? '-') ?></td>
                       <td class="text-center" style="min-width:70px"><?= htmlspecialchars($r['metode3_jpl'] ?? '0') ?></td>
                       <td class="text-right" style="min-width:130px"><?= !empty($r['harga']) ? 'Rp ' . number_format($r['harga'], 0, ',', '.') : '−' ?></td>
+                      <td style="min-width:250px" title="<?= htmlspecialchars($r['penugasan_pasca_pelatihan'] ?? '') ?>"><?= htmlspecialchars(substr($r['penugasan_pasca_pelatihan'] ?? '-', 0, 100)) ?><?= strlen($r['penugasan_pasca_pelatihan'] ?? '') > 100 ? '...' : '' ?></td>
                       </tr>
                       <?php if ($duplicate_warning): ?>
                         <tr class="table-warning">
-                          <td colspan="23" class="text-center"><small><strong><?= $duplicate_warning ?></strong></small></td>
+                          <td colspan="24" class="text-center"><small><strong><?= $duplicate_warning ?></strong></small></td>
                         </tr>
                       <?php endif; ?>
                     <?php endforeach; ?>
